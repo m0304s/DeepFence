@@ -95,9 +95,10 @@ class DetectOnlyPolicyTest(unittest.TestCase):
         self.assertEqual(result.policy_reason, "awaiting-repeat(1/2)")
         self.assertEqual(result.observation_count, 1)
 
-    def test_second_detection_triggers_block_decision(self) -> None:
+    def test_second_detection_triggers_block_in_enforcement_mode(self) -> None:
         policy = DetectOnlyPolicy(
             RuntimeConfig(
+                detect_only=False,
                 label_allowlist=("Benign",),
                 label_block_thresholds={"Infiltration": 0.55},
                 label_risk_scores={"Infiltration": 60},
@@ -129,6 +130,31 @@ class DetectOnlyPolicyTest(unittest.TestCase):
         )
         self.assertEqual(result.policy_reason, "threshold-and-repeat-met")
         self.assertEqual(result.observation_count, 2)
+
+    def test_detect_only_keeps_block_decision_without_enforcement(self) -> None:
+        policy = DetectOnlyPolicy(
+            RuntimeConfig(
+                detect_only=True,
+                label_allowlist=("Benign",),
+                label_block_thresholds={"Infiltration": 0.55},
+                label_risk_scores={"Infiltration": 60},
+                repeat_observation_score=25,
+                action_thresholds={
+                    "suspicious": 25,
+                    "alert": 50,
+                    "block_candidate": 80,
+                    "block": 100,
+                },
+                min_block_observations=2,
+                skip_private_peer_blocking=False,
+            )
+        )
+
+        policy.apply(_build_result(label="Infiltration", confidence=0.60))
+        result = policy.apply(_build_result(label="Infiltration", confidence=0.61))
+
+        self.assertEqual(result.action, "block_candidate")
+        self.assertFalse(result.should_block)
 
     def test_whitelisted_ip_bypasses_blocking(self) -> None:
         policy = DetectOnlyPolicy(

@@ -179,37 +179,20 @@ class SuricataTailer:
         if event_type == "alert":
             alert_data = event.get("alert", {})
             signature = alert_data.get("signature", "Unknown Suricata Alert")
-            signature_id = alert_data.get("signature_id", 0)
             severity = alert_data.get("severity", 3)
             
             # 우리가 동적으로 추가한 차단 룰로 인한 얼럿은 무시 (무한 루프 방지)
-            if signature_id >= 1000000 or signature.startswith("DeepFence ML Block"):
+            if signature.startswith("DeepFence ML Block"):
                 return None
-                
-            src_ip = event.get("src_ip", "")
-            dst_ip = event.get("dest_ip", "")
-            src_port = event.get("src_port", 0)
-            dst_port = event.get("dest_port", 0)
-            protocol = event.get("proto", "TCP")
-            
-            if self._is_noise_ip(dst_ip) or self._is_noise_ip(src_ip):
-                return None
-                
-            key = FlowKey(
-                src_ip=src_ip,
-                dst_ip=dst_ip,
-                src_port=src_port,
-                dst_port=dst_port,
-                protocol=protocol
-            )
-            
-            features = self._empty_features()
-            metadata = {
-                "source": "suricata-alert",
-                "suricata_alert_signature": signature,
-                "suricata_alert_severity": severity,
-            }
-            return FlowRecord(key=key, features=features, metadata=metadata, pre_scaled=False)
+
+            if flow_id:
+                cache = self._flow_cache.setdefault(
+                    flow_id, {"dns": set(), "http": set(), "tls": {}, "http_meta": {}}
+                )
+                # ponytail: 마지막 alert만 보존한다. 이력이 필요해지면 목록으로 확장한다.
+                cache["suricata_alert_signature"] = signature
+                cache["suricata_alert_severity"] = severity
+            return None
             
         # flow 이벤트만 처리
         if event_type != "flow":
@@ -361,6 +344,8 @@ class SuricataTailer:
             "tls_ja3": cache.get("tls", {}).get("ja3", ""),
             "http_method": cache.get("http_meta", {}).get("method", ""),
             "http_status": cache.get("http_meta", {}).get("status", 0),
+            "suricata_alert_signature": cache.get("suricata_alert_signature", ""),
+            "suricata_alert_severity": cache.get("suricata_alert_severity", 0),
             "dst_is_trusted_service": is_cloud,
             "likely_response_traffic": src_port in (80, 443, 8080, 8443),
         }

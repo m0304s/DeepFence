@@ -229,7 +229,9 @@ class DetectOnlyPolicy:
         result.risk_score = risk_score
         result.action = action
         result.matched_rules = tuple(matched_rules)
-        result.should_block = action in {"block_candidate", "block"}
+        result.should_block = (
+            not self._config.detect_only and action in {"block_candidate", "block"}
+        )
         result.policy_reason = reason
         result.observation_count = observation_count
         self._logger.info(

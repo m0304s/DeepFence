@@ -37,8 +37,20 @@ class Predictor:
         return self._predict_multiclass(flow, model_input)
 
     def _model_input_for(self, flow: FlowRecord) -> np.ndarray:
+        missing_features = [
+            name for name in self._feature_names if name not in flow.features
+        ]
+        if missing_features:
+            raise ValueError(f"필수 ML 피처 누락: {missing_features}")
+
+        netflow_required = {"PROTOCOL", "TOTAL_BYTES", "TOTAL_PKTS"}
+        if netflow_required.issubset(self._feature_names) and any(
+            float(flow.features[name]) <= 0.0 for name in netflow_required
+        ):
+            raise ValueError("유효하지 않은 NetFlow 입력: protocol, bytes, packets는 0보다 커야 합니다")
+
         ordered_features = np.array(
-            [[flow.features.get(name, 0.0) for name in self._feature_names]],
+            [[flow.features[name] for name in self._feature_names]],
             dtype=np.float32,
         )
         return ordered_features if flow.pre_scaled else self._scaler.transform(ordered_features)

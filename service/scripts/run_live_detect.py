@@ -66,8 +66,10 @@ def _format_top_probabilities(probabilities: dict[str, float], limit: int = 3) -
 def _log_detection_result(logger, prefix: str, result) -> None:
     """탐지 결과를 분석 친화적으로 기록."""
     metadata = result.flow.metadata
+    feature_count = len(result.flow.features)
+    zero_feature_count = sum(value == 0.0 for value in result.flow.features.values())
     logger.info(
-        "%s: label=%s confidence=%.4f risk_score=%s action=%s should_block=%s reason=%s observations=%s matched_rules=%s matched_signatures=%s matched_behaviors=%s suspicious=%s suspicious_reason=%s src=%s:%s dst=%s:%s proto=%s packets=%s fwd=%s bwd=%s source=%s src_roles=%s dst_roles=%s top3=[%s]",
+        "%s: label=%s confidence=%.4f risk_score=%s action=%s should_block=%s reason=%s observations=%s matched_rules=%s matched_signatures=%s matched_behaviors=%s suspicious=%s suspicious_reason=%s src=%s:%s dst=%s:%s proto=%s packets=%s fwd=%s bwd=%s features=%s zero_features=%s source=%s src_roles=%s dst_roles=%s top3=[%s]",
         prefix,
         result.label,
         result.confidence,
@@ -89,6 +91,8 @@ def _log_detection_result(logger, prefix: str, result) -> None:
         metadata.get("packet_count", "?"),
         metadata.get("forward_packets", "?"),
         metadata.get("backward_packets", "?"),
+        feature_count,
+        zero_feature_count,
         metadata.get("source", "?"),
         metadata.get("src_asset_roles", "-"),
         metadata.get("dst_asset_roles", "-"),
@@ -138,7 +142,11 @@ def main() -> None:
     runner, tailer = build_live_runtime(paths, config)
     event_store = OpenSearchEventStore(config) if config.opensearch_enabled else None
 
-    logger.info("상시 수집 시작: interface=%s", config.capture_interface)
+    logger.info(
+        "상시 수집 시작: interface=%s inference=catboost-cpu model_mode=%s",
+        config.capture_interface,
+        config.model_mode,
+    )
     try:
         while True:
             updater.cleanup_expired_rules()
